@@ -1,347 +1,276 @@
 #pragma once
+/*	Graphs of nodes (like LiteGraph, https://github.com/jagenjo/litegraph.js) to code behaviours, materials, FX...
 
-#include <vector>
+	This header is the graph only: nodes, slots, links, execution and JSON. It has no ImGui or OpenGL, so it can
+	be used anywhere (a game, a tool, a thread). To draw and edit a graph include litegraph_canvas.h (LiteGraph::GraphCanvas).
+
+	- The data between nodes is LData (litegraph_data.h): every output slot owns one, and an input reads the LData
+	  of the output it is linked to (a pointer, nothing is copied).
+	- Events go through EVENT slots: trigger(output, event) calls onAction of the nodes linked to it at once.
+	- runStep(dt) executes the nodes in order (topological, from the links).
+	- The JSON is the one of LiteGraph (litegraph.js serialize/configure), so graphs can go both ways.
+	- Hosts talk to a graph with its inputs and outputs by name (nodes graph/input and graph/output).
+	- A graph/subgraph node (SubgraphNode) holds a graph: its slots are the graph/input and graph/output nodes inside.
+
+	New node types: derive from LGraphNode, add slots and properties in the constructor, override onExecute
+	(and onAction for events) and register it: LiteGraph::registerNodeType<MyNode>("category/name", "Title");
+*/
+
 #include <string>
+#include <vector>
 #include <map>
-#include <iostream>
+#include <functional>
+#include "litegraph_data.h"
+
+struct cJSON;
 
 namespace LiteGraph {
 
-	extern bool verbose;
 
-	struct vec2 { float x; float y;	};
-	struct vec3 { float x; float y; float z; };
-	struct vec4 { float x; float y; float z; float w; };
-	typedef vec4 quat;
-	struct mat3 { float m[9]; };
-	struct mat4 { float m[16]; };
-
-	class LData;
-	class LEvent;
-	class LSlot;
-	class LLink;
 	class LGraph;
 	class LGraphNode;
 
-	typedef void* JSON;
-
-	extern std::map<std::string, LGraphNode*> node_types;
-	void registerNodeType(LGraphNode* node);
-	LGraphNode* createNode(const char* name);
-	
-	enum DataType {
-		NONE,
-		CUSTOM,
-		ENUM,
-		NUMBER,
-		STRING,
-		BOOL,
-		VEC2,
-		VEC3,
-		VEC4,
-		QUAT,
-		MAT3,
-		MAT4,
-		ARRAY,		//array of LData, used to store an array of generic info
-		OBJECT,		//generic object that must be stored inside WARNING: CANNOT CONTAIN POINTERS or VIRTUAL METHODS
-		POINTER,	//pointer to something outside, it only stores the address
-		EVENT,		//LEvent
-		JSON_OBJECT,//TODO
-		ANY
+	//the same values as LiteGraph's node modes
+	enum eNodeMode {
+		MODE_ALWAYS = 0,	//executed every step
+		MODE_ON_EVENT = 1,	//only reacts to actions (onAction)
+		MODE_NEVER = 2,		//muted: nothing
+		MODE_ON_TRIGGER = 3	//executed when an action arrives (onAction + onExecute)
 	};
 
-	vec3 hex2rgb(std::string hex);
-	std::string rgb2hex(vec3 color);
-
-	static std::string datatypes[] = { "NONE", "CUSTOM", "ENUM", "STRING", "BOOL", "VEC2", "VEC3", "VEC4", "QUAT", "MAT3", "MAT4", "ARRAY", "OBJECT", "POINTER", "EVENT", "JSON_OBJECT", "ANY" };
-	
-	static DataType dataToType(const bool& v) { return DataType::BOOL; }
-	static DataType dataToType(const float& v) { return DataType::NUMBER; }
-	static DataType dataToType(const double& v) { return DataType::NUMBER; }
-	static DataType dataToType(const int& v) { return DataType::NUMBER; }
-	static DataType dataToType(const long& v) { return DataType::NUMBER; }
-	static DataType dataToType(const vec2& v) { return DataType::VEC2; }
-	static DataType dataToType(const vec3& v) { return DataType::VEC3; }
-	static DataType dataToType(const vec4& v) { return DataType::VEC4; }
-	static DataType dataToType(const mat3& v) { return DataType::MAT3; }
-	static DataType dataToType(const mat4& v) { return DataType::MAT4; }
-	static DataType dataToType(const LEvent& v) { return DataType::EVENT; }
-	static DataType dataToType(const char* v) { return DataType::STRING; }
-	static DataType dataToType(const std::string&) { return DataType::STRING; }
-	static DataType dataToType(const std::vector<LData*>& v) { return DataType::ARRAY; }
-	template<class T> static DataType dataToType(const T& v) { return DataType::OBJECT; }
-	template<class T> static DataType dataToType(const T* v) { return DataType::POINTER; }
-
-	#define LEVENT_SIZE 255
-
-	//used when triggering events
-	class LEvent {
-	public:
-		char type[LEVENT_SIZE];
-		char data[LEVENT_SIZE];
-		float num; //may be useful
-		LEvent() { type[0] = 0; data[0] = 0; num = 0; }
-		LEvent(const char* type) { setType(type);  data[0] = 0; num = 0; }
-		LEvent(const char* type, const char* data) { setType(type); setData(data); num = 0; }
-		void setType(const char* type) { strcpy_s(this->type, LEVENT_SIZE, type); }
-		void setData(const char* data) { strcpy_s(this->data, LEVENT_SIZE, data); }
-		void operator = (const LEvent& e) { setType(e.type); setData(e.data); num = e.num; }
-	};
-
-	void registerCustomDataType(const char* name, int id);
-	DataType stringToType(const char* str);
-	const char* typeToString(DataType type);
-
-	//total, 32 bytes per data (variable in case of dynamic content)
-	class LData {
-	public:
-		DataType type;
-
-		//generic types (this ones cannot have pointers inside and must be lightweight)
-		union {
-			bool boolean;
-			uint8_t enumeration;
-			double number;
-			vec2 vector2;
-			vec3 vector3;
-			vec4 vector4;
-			quat quaternion;
-			void* pointer; //to store generic stuff
-		};
-
-		//used to store large objects or objects with variable size
-		int bytes; //allocated bytes
-		void* custom_data; //generic pointer
-
-		LData();
-		~LData();
-		void clear();
-		void setType(DataType type);
-
-		void assign(int v) { setType(DataType::NUMBER); number = v; }
-		void assign(float v) { setType(DataType::NUMBER); number = v; }
-		void assign(double v) { setType(DataType::NUMBER); number = v; }
-		void assign(vec2 v) { setType(DataType::VEC2); vector2 = v; }
-		void assign(vec3 v) { setType(DataType::VEC3); vector3 = v; }
-		void assign(vec4 v) { setType(DataType::VEC4); vector4 = v; }
-		//void assign(quat v) { setType(DataType::QUAT); quaternion = v; } //same as vec4 so no need
-		void assign(void* pointer) { setType(DataType::POINTER); this->pointer = pointer; }
-		
-		void assign(std::vector<float>& v) { assign(&v[0], sizeof(float) * v.size()); }
-
-		void assign(mat3 v);
-		void assign(mat4 v);
-		void assign(const LEvent& v);
-		void assign(const char* str);
-		void assign(const std::string& str);
-
-		//WARNING: USE THIS METHODS ONLY FOR BASIC STRUCTS, NOT IF YOUR OBJECT CONTAIN POINTERS!!! (NO std::string,std::vector NOR ANY CLASS WITH POINTERS) as it does a memcopy
-		void assign(void* pointer, int size); 
-		template<class T> void assignObject(const T& obj); 
-
-		void assign(const std::vector<LData*>& v);
-
-		LEvent getEvent();
-		std::string getString();
-		std::vector<LData*> getArray(); //array of generic data
-		std::vector<float> getArrayOfFloat();
-		void* const getPointer(); //for safe accessing the data
-		void* getObject();
-		template<class T> T getObject(const T& v) //Used with custom types
-		{
-			T obj;
-			if (type == DataType::OBJECT && sizeof(T) == bytes)
-				memcpy(&obj, custom_data, bytes);
-			return obj;
-		}
-		
-		void operator = (const LData& v);
-		void operator = (const bool& v) { assign(v); }
-		void operator = (const float& v) { assign(v); }
-		void operator = (const std::string & v) { assign(v); }
-		void operator = (const LEvent& v) { assign(v); }
-	};
-
+	//a link from an output of a node to an input of another
 	class LLink {
 	public:
-		int id;
-		int origin_id;
-		int origin_slot;
-		int target_id;
-		int target_slot;
-
-		LLink(int id, int origin_id, int origin_slot, int target_id, int target_slot);
+		int id = -1;
+		eDataType type = eDataType::ANY;
+		LGraphNode* origin = nullptr;
+		int origin_slot = 0;
+		LGraphNode* target = nullptr;
+		int target_slot = 0;
 	};
 
 	class LSlot {
 	public:
-		std::string name;	//slot name can beused by some nodes during execution to define data to send (specially in variable slots nodes)
-		DataType type;		//expected data type for this slot, could be DataType::ANY if several are supported
-		int custom_type;	//used by some nodes to precompute comparisons based on slot name (to optimize execution)
-		LData* data;		//pointer to the slot data
-		LGraphNode* node;	//parent node
+		std::string name;
+		std::string label;		//shown instead of the name if not empty
+		eDataType type = eDataType::ANY;
+		std::string type_name;	//the type as written in the JSON when it is not one of the engine (CUSTOM)
+		LGraphNode* node = nullptr;
+		int index = 0;
+		bool is_input = true;
 
-		LLink* link;		//for input slots (one single connection allowed)
-		std::vector<LLink*> links; //for output slots (multiple connections allowed)
+		LData data;				//outputs: the value sent through the links
+		LLink* link = nullptr;	//inputs: the link that feeds it (one at most)
+		std::vector<LLink*> links; //outputs: every link that leaves it
 
-		LSlot(LGraphNode* node, const char* name, DataType type)
-		{
-			this->type = type;
-			this->name = name;
-			data = NULL;
-			link = NULL;
-			this->node = node;
-			custom_type = -1;
-		}
-
-		~LSlot();
-
-		bool isConnected() { return link != NULL || links.size(); }
-		LData* getOriginData();
+		bool isConnected() const { return is_input ? link != nullptr : !links.empty(); }
+		bool isEvent() const { return type == eDataType::EVENT; }
+		const char* getLabel() const { return label.size() ? label.c_str() : name.c_str(); }
 	};
 
-	#define REGISTERNODE(NODE_NAME,NODE_CLASS) \
-		LiteGraph::LGraphNode* clone() { return new NODE_CLASS(); } \
-		const char* getType() { return NODE_NAME; } \
-		bool mustRegister() { static bool must = true; if(!must) return false; must = false; return true; }
-
-
-	#define CTOR_NODE() 	if (mustRegister())	LiteGraph::registerNodeType(this);
+	//a value of a node that is saved and edited (LiteGraph's node.properties)
+	struct sProperty {
+		std::string name;
+		LData value;
+		std::vector<std::string> values; //a STRING property with values is an enum (a combo in the canvas)
+		float step = 0.01f;
+		float min = 0, max = 0; //for numbers, max > min limits them
+	};
 
 	class LGraphNode {
 	public:
-		int id;
-		int flags;
-
-		LGraph* graph;
-		int order;
-
-		vec2 position;
-		vec2 size;
-		vec3 color;
+		int id = -1;
+		std::string type;	//the registered name, "math/operation"
+		std::string title;
+		vec2 pos;			//top left of the body (the title is above it), like LiteGraph
+		vec2 size;			//body only
+		vec3 color = vec3(-1, -1, -1); //title color, x < 0: the default
+		int mode = MODE_ALWAYS;
+		int order = 0;		//in the execution
+		bool collapsed = false;
+		LGraph* graph = nullptr;
+		void* custom_data = nullptr;
+		double action_time = -1; //graph time of the last action, the canvas highlights it
 
 		std::vector<LSlot*> inputs;
 		std::vector<LSlot*> outputs;
-
-		void* custom_data;
+		std::vector<sProperty> properties;
 
 		LGraphNode();
 		virtual ~LGraphNode();
-		virtual void onExecute() {};
 
-		LSlot* addInput(const char* name, DataType type);
-		LSlot* addOutput(const char* name, DataType type);
+		//override these
+		virtual void onExecute() {}
+		virtual void onAction(int slot, const LEvent& event) {}
+		virtual void onAdded() {}		//to a graph
+		virtual void onRemoved() {}		//from a graph, before it is deleted
+		virtual void onPropertyChanged(const std::string& name) {}
+		virtual void onConnectionsChange(bool is_input, int slot, bool connected) {}
+		virtual void onConfigure(cJSON* json) {}	//after the base configure
+		virtual void onSerialize(cJSON* json) {}	//after the base serialize
+		virtual std::string getInfo() { return ""; } //a line of text the canvas shows in the node (a value...)
 
-		LSlot* getInputSlot(int i);
-		LSlot* getOutputSlot(int i);
+		//slots
+		LSlot* addInput(const char* name, eDataType type = eDataType::ANY);
+		LSlot* addOutput(const char* name, eDataType type = eDataType::ANY);
+		void removeInput(int slot);
+		void removeOutput(int slot);
+		int findInputSlot(const std::string& name) const;
+		int findOutputSlot(const std::string& name) const;
 
-		int findInputSlotIndex(std::string& name);
-		int findOutputSlotIndex(std::string& name);
+		//properties
+		sProperty* addProperty(const char* name, double value, float step = 0.01f);
+		sProperty* addProperty(const char* name, bool value);
+		sProperty* addProperty(const char* name, const char* value, std::vector<std::string> enum_values = {});
+		sProperty* addProperty(const char* name, const vec3& value, float step = 0.01f);
+		sProperty* addProperty(const char* name, const vec4& value, float step = 0.01f);
+		sProperty* getProperty(const std::string& name);
+		double getPropertyNumber(int index) { return properties[index].value.number; }
+		void setProperty(const std::string& name, const LData& value);
+		void setProperty(const std::string& name, double value);
+		void setProperty(const std::string& name, const char* value);
 
-		LGraphNode* getInputNode(int slot_index);
-		std::vector<LGraphNode*> getOutputNodes(int slot_index);
+		//data
+		bool isInputConnected(int slot) const;
+		bool isOutputConnected(int slot) const;
+		LData* getInputData(int slot);		//null if not connected
+		double getInputNumber(int slot, double default_value = 0);
+		bool getInputBool(int slot, bool default_value = false);
+		std::string getInputString(int slot, const char* default_value = "");
+		vec3 getInputVec3(int slot, vec3 default_value = vec3());
+		LGraphNode* getInputNode(int slot);
+		std::vector<LGraphNode*> getOutputNodes(int slot);
+		LData* getOutputData(int slot) { return slot >= 0 && slot < (int)outputs.size() ? &outputs[slot]->data : nullptr; }
+		template<typename T> void setOutputData(int slot, const T& value) { if (slot >= 0 && slot < (int)outputs.size()) outputs[slot]->data.assign(value); }
+		void setOutputData(int slot, const LData& value) { if (slot >= 0 && slot < (int)outputs.size()) outputs[slot]->data = value; }
 
-		bool isInputConnected(int index);
-		bool isOutputConnected(int index);
+		//events: calls onAction of the nodes linked to that output
+		void trigger(int slot, const LEvent& event = LEvent("trigger"));
+		void triggerAction(int slot, const LEvent& event); //receives an action (input slot), respecting the mode
 
-		void connect(int output_slot, LGraphNode* target_node, int target_input_slot);
+		//links
+		LLink* connect(int output_slot, LGraphNode* target, int input_slot);
 		void disconnectInput(int input_slot);
 		void disconnectOutput(int output_slot);
 
-		LData* getInputData(int slot);
-		bool getInputDataAsBoolean(int slot);
-		double getInputDataAsNumber(int slot);
-		std::string getInputDataAsString(int slot);
-		JSON getInputDataAsJSON(int slot);
-
-		//allows to send data directly without specifying the type manually
-		template<typename T> void setOutputData(int index, const T& v) {
-			LSlot* slot = getOutputSlot(index);
-			if (!slot)
-				return;
-			LData* data = slot->data;
-			if (data == NULL || (slot->type != dataToType(v) && slot->type != DataType::ANY))
-			{
-				std::cout << "output data dont match: " << slot->type << " expected " << datatypes[dataToType(v)] << std::endl;
-				return;
-			}
-			data->assign(v);
-		}
-
-		void setOutputDataAsBoolean(int slot, const bool& v);
-		void setOutputDataAsNumber(int slot, const int& v);
-		void setOutputDataAsNumber(int slot, const float& v);
-		void setOutputDataAsNumber(int slot, const double& v);
-		void setOutputDataAsString(int slot, const char* v);
-		void setOutputDataAsPointer(int slot, void* v);
-		void setOutputDataAsEvent(int slot, const LEvent& event);
-
-		void trigger(int slot, const LEvent& event);
-		virtual void onAction(int slot, const LEvent& event) {};
-
-		virtual const char* getType() { return ""; }
-		virtual LGraphNode* clone() { return new LGraphNode();  }; //must use REGISTERNODE( type, classname )
-		virtual bool mustRegister() { return false; }
-
-		virtual void configure(void* json_object);
-		virtual void serialize(); //not very necessary right now
-
-		virtual void onConfigure(void* json) {}
-
-		void removeSlots();
+		void configure(cJSON* json);
+		void serialize(cJSON* json);
 	};
+
+	//every node type that can be created by name
+	struct sNodeType {
+		std::string type;	//"category/name"
+		std::string title;
+		std::string category;
+		std::function<LGraphNode*()> create;
+	};
+
+	extern std::map<std::string, sNodeType> node_types;
+	void registerNodeType(const char* type, const char* title, std::function<LGraphNode*()> create);
+	template<class T> void registerNodeType(const char* type, const char* title) { registerNodeType(type, title, []() -> LGraphNode* { return new T(); }); }
+	LGraphNode* createNode(const char* type); //null if not registered
+	std::vector<std::string> getCategories();
+	void registerBaseNodes(); //litegraph_nodes.cpp, called once by the LGraph constructor
+
+	//types as LiteGraph writes them: "number", "boolean", "vec3", -1 (event)...
+	const char* typeToName(eDataType type);
+	eDataType nameToType(const char* name);
+	bool isTypeCompatible(eDataType output, const std::string& output_name, eDataType input, const std::string& input_name);
+
+	//conversions of any LData
+	double toNumber(const LData* data, double default_value = 0);
+	bool toBool(const LData* data, bool default_value = false);
+	vec3 toVec3(const LData* data, vec3 default_value = vec3());
+	std::string toString(const LData* data);
 
 	class LGraph {
 	public:
-
 		std::vector<LGraphNode*> nodes;
-		std::map<int,LGraphNode*> nodes_by_id;
-		std::vector<LLink*> links;
-		std::map<int, LLink*> links_by_id;
+		std::map<int, LGraphNode*> nodes_by_id;
+		std::map<int, LLink*> links;
+		std::vector<LGraphNode*> execution_order;
 
-		std::vector<LGraphNode*> nodes_in_execution_order;
+		int last_node_id = 0;
+		int last_link_id = 0;
 
-		std::map<std::string, LData*> outputs;
+		double time = 0;		//seconds, advanced by runStep
+		float last_dt = 0;
+		int iteration = 0;
+		double execution_ms = 0; //of the last runStep
+		int version = 0;		//changes when nodes or links change (the canvas watches it)
 
-		int id; //could be helpful, not used for anything
-		int last_node_id;
-		int last_link_id;
+		//the values the host gives and takes (nodes graph/input and graph/output)
+		std::map<std::string, LData> inputs;
+		std::map<std::string, LData> outputs;
+		//an event that reaches a graph/output of type event (the subgraph node passes it on by itself)
+		std::function<void(const std::string& name, const LEvent& event)> on_output_event;
 
-		bool has_errors;
+		LGraphNode* parent_node = nullptr; //the SubgraphNode that holds this graph, null for a root graph
 
-		double time; //in seconds
-
-		void* custom_data;
+		cJSON* extra = nullptr; //the "config" and "extra" of the JSON, kept as they were
+		void* custom_data = nullptr;
 
 		LGraph();
 		virtual ~LGraph();
 		void clear();
 
-		void add(LGraphNode* node);
+		LGraphNode* add(LGraphNode* node, bool keep_id = false);
+		LGraphNode* add(const char* type, vec2 pos = vec2()); //creates it
+		void remove(LGraphNode* node); //and deletes it
 		LGraphNode* getNodeById(int id);
+		LGraphNode* findNodeByTitle(const std::string& title);
+		std::vector<LGraphNode*> findNodesByType(const std::string& type);
+
+		LLink* connect(LGraphNode* origin, int origin_slot, LGraphNode* target, int target_slot);
+		void removeLink(LLink* link);
+		LLink* getLink(int id);
 
 		void runStep(float dt = 0);
+		void updateExecutionOrder();
+		void setDirty() { order_dirty = true; version++; }
 
-		virtual bool configure( std::string data );
-		virtual std::string serialize(); //not very necessary right now
+		void setInput(const std::string& name, const LData& value) { inputs[name] = value; }
+		template<typename T> void setInput(const std::string& name, const T& value) { inputs[name].assign(value); }
+		LData* getOutput(const std::string& name);
+		void triggerInput(const std::string& name, const LEvent& event); //the graph/input nodes of that name (type event) trigger it
 
-		void sortByExecutionOrder();
+		//JSON in the LiteGraph format
+		bool configure(cJSON* json);
+		void serialize(cJSON* json);
+		bool fromString(const std::string& str);
+		std::string toString(bool formatted = true);
+		bool load(const std::string& filename);
+		bool save(const std::string& filename);
 
-		void setOutput(std::string name, LData* data);
+		//copy and paste: the nodes and the links between them, as JSON
+		std::string serializeNodes(const std::vector<LGraphNode*>& nodes);
+		std::vector<LGraphNode*> pasteNodes(const std::string& str, vec2 pos); //new ids, placed at pos
+
+	private:
+		bool order_dirty = true;
 	};
 
-	std::string getFileContent(const std::string& path);
+	//"graph/subgraph": a node that holds a graph (LiteGraph's Subgraph). Every graph/input node inside is an input
+	//of the node and every graph/output node an output (by name, with the type of their "type" property); each step
+	//it gives its inputs to the graph, runs it with the time of the parent and takes its outputs. Events go through
+	//inputs and outputs of type event. The graph is saved in the JSON of the node ("subgraph", as LiteGraph does)
+	class SubgraphNode : public LGraphNode {
+	public:
+		LGraph* subgraph = nullptr; //owned
 
-	//wrapper for the JSON parser
-	bool readJSONBoolean(JSON obj, const char* name, bool& dst);
-	bool readJSONNumber(JSON obj, const char* name, int& dst);
-	bool readJSONNumber(JSON obj, const char* name, float& dst);
-	bool readJSONNumber(JSON obj, const char* name, double& dst);
-	bool readJSONString(JSON obj, const char* name, std::string& dst);
-	JSON getJSONObject(JSON obj, const char* name);
-	JSON parseJSON(const char* str);
-	void freeJSON(JSON obj);
+		SubgraphNode(); //an input "in" linked to an output "out"
+		~SubgraphNode();
 
-	void init();
-	void initBaseNodes();
-}
+		//makes the slots match the graph/input and graph/output nodes of the subgraph: removes the ones that are gone,
+		//adds the new ones at the end and updates the types (the links that do not fit are removed). The canvas and
+		//onExecute call it, call it after editing the subgraph by code
+		void syncSlots();
+
+		void onExecute() override;
+		void onAction(int slot, const LEvent& event) override;
+		void onConfigure(cJSON* json) override;
+		void onSerialize(cJSON* json) override;
+		std::string getInfo() override;
+	};
+
+}; //namespace LiteGraph

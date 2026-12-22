@@ -1,0 +1,17 @@
+name: build
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test
+        run: make test
+      - name: Check the ImGui canvas compiles
+        run: |
+          git clone --depth 1 --branch v1.89.4 https://github.com/ocornut/imgui.git /tmp/imgui
+          make canvas IMGUI_DIR=/tmp/imgui

@@ -158,12 +158,19 @@
   <ItemGroup>
     <ClCompile Include="..\..\src\libs\cJSON.c" />
     <ClCompile Include="..\..\src\litegraph.cpp" />
-    <ClCompile Include="..\..\src\nodes\base.cpp" />
+    <ClCompile Include="..\..\src\litegraph_data.cpp" />
+    <ClCompile Include="..\..\src\litegraph_nodes.cpp" />
     <ClCompile Include="main.cpp" />
+    <ClCompile Include="..\..\tests\tests.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\src\libs\cJSON.h" />
     <ClInclude Include="..\..\src\litegraph.h" />
-    <ClInclude Include="..\..\src\nodes\base.h" />
+    <ClInclude Include="..\..\src\litegraph_data.h" />
+    <ClInclude Include="..\..\src\litegraph_canvas.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\..\src\litegraph_canvas.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
