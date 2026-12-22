@@ -1,0 +1,403 @@
+{
+	"last_node_id":	8,
+	"last_link_id":	7,
+	"nodes":	[{
+			"id":	1,
+			"type":	"basic/time",
+			"title":	"Time",
+			"pos":	[40, 80],
+			"size":	[140, 30],
+			"flags":	{
+			},
+			"order":	0,
+			"mode":	0,
+			"outputs":	[{
+					"name":	"in ms",
+					"type":	"number",
+					"links":	null
+				}, {
+					"name":	"in sec",
+					"type":	"number",
+					"links":	[1]
+				}, {
+					"name":	"delta",
+					"type":	"number",
+					"links":	null
+				}],
+			"properties":	{
+			}
+		}, {
+			"id":	2,
+			"type":	"basic/const",
+			"title":	"Const Number",
+			"pos":	[40, 220],
+			"size":	[140, 30],
+			"flags":	{
+			},
+			"order":	1,
+			"mode":	0,
+			"outputs":	[{
+					"name":	"value",
+					"type":	"number",
+					"links":	[2]
+				}],
+			"properties":	{
+				"value":	2
+			}
+		}, {
+			"id":	3,
+			"type":	"events/timer",
+			"title":	"Timer",
+			"pos":	[40, 330],
+			"size":	[140, 30],
+			"flags":	{
+			},
+			"order":	2,
+			"mode":	0,
+			"inputs":	[{
+					"name":	"interval",
+					"type":	"number",
+					"link":	null
+				}],
+			"outputs":	[{
+					"name":	"on_tick",
+					"type":	-1,
+					"links":	[3]
+				}],
+			"properties":	{
+				"interval":	500,
+				"event":	"tick"
+			}
+		}, {
+			"id":	4,
+			"type":	"graph/subgraph",
+			"title":	"Wave",
+			"pos":	[300, 150],
+			"size":	[140, 30],
+			"flags":	{
+			},
+			"order":	4,
+			"mode":	0,
+			"inputs":	[{
+					"name":	"t",
+					"type":	"number",
+					"link":	1
+				}, {
+					"name":	"amplitude",
+					"type":	"number",
+					"link":	2
+				}, {
+					"name":	"tick",
+					"type":	-1,
+					"link":	3
+				}],
+			"outputs":	[{
+					"name":	"wave",
+					"type":	"number",
+					"links":	[4, 7]
+				}, {
+					"name":	"ticks",
+					"type":	"number",
+					"links":	[5]
+				}, {
+					"name":	"on_tick",
+					"type":	-1,
+					"links":	[6]
+				}],
+			"properties":	{
+			},
+			"subgraph":	{
+				"last_node_id":	9,
+				"last_link_id":	7,
+				"nodes":	[{
+						"id":	1,
+						"type":	"graph/input",
+						"title":	"Graph Input",
+						"pos":	[40, 60],
+						"size":	[140, 30],
+						"flags":	{
+						},
+						"order":	0,
+						"mode":	0,
+						"outputs":	[{
+								"name":	"value",
+								"type":	"number",
+								"links":	[1]
+							}],
+						"properties":	{
+							"name":	"t",
+							"type":	"number",
+							"default":	0
+						}
+					}, {
+						"id":	2,
+						"type":	"graph/input",
+						"title":	"Graph Input",
+						"pos":	[40, 160],
+						"size":	[140, 30],
+						"flags":	{
+						},
+						"order":	1,
+						"mode":	0,
+						"outputs":	[{
+								"name":	"value",
+								"type":	"number",
+								"links":	[3]
+							}],
+						"properties":	{
+							"name":	"amplitude",
+							"type":	"number",
+							"default":	1
+						}
+					}, {
+						"id":	3,
+						"type":	"graph/input",
+						"title":	"Graph Input",
+						"pos":	[40, 260],
+						"size":	[140, 30],
+						"flags":	{
+						},
+						"order":	2,
+						"mode":	0,
+						"outputs":	[{
+								"name":	"value",
+								"type":	-1,
+								"links":	[5]
+							}],
+						"properties":	{
+							"name":	"tick",
+							"type":	"event",
+							"default":	0
+						}
+					}, {
+						"id":	4,
+						"type":	"math/trigonometry",
+						"title":	"Trigonometry",
+						"pos":	[250, 60],
+						"size":	[140, 30],
+						"flags":	{
+						},
+						"order":	5,
+						"mode":	0,
+						"inputs":	[{
+								"name":	"v",
+								"type":	"number",
+								"link":	1
+							}],
+						"outputs":	[{
+								"name":	"out",
+								"type":	"number",
+								"links":	[2]
+							}],
+						"properties":	{
+							"func":	"sin",
+							"frequency":	1,
+							"amplitude":	1,
+							"offset":	0
+						}
+					}, {
+						"id":	5,
+						"type":	"math/operation",
+						"title":	"Operation",
+						"pos":	[480, 100],
+						"size":	[140, 30],
+						"flags":	{
+						},
+						"order":	7,
+						"mode":	0,
+						"inputs":	[{
+								"name":	"A",
+								"type":	"number",
+								"link":	2
+							}, {
+								"name":	"B",
+								"type":	"number",
+								"link":	3
+							}],
+						"outputs":	[{
+								"name":	"=",
+								"type":	"number",
+								"links":	[4]
+							}],
+						"properties":	{
+							"A":	1,
+							"B":	1,
+							"OP":	"*"
+						}
+					}, {
+						"id":	6,
+						"type":	"events/counter",
+						"title":	"Counter",
+						"pos":	[250, 260],
+						"size":	[140, 30],
+						"flags":	{
+						},
+						"order":	3,
+						"mode":	1,
+						"inputs":	[{
+								"name":	"inc",
+								"type":	-1,
+								"link":	5
+							}, {
+								"name":	"reset",
+								"type":	-1,
+								"link":	null
+							}],
+						"outputs":	[{
+								"name":	"count",
+								"type":	"number",
+								"links":	[6]
+							}, {
+								"name":	"on_change",
+								"type":	-1,
+								"links":	[7]
+							}],
+						"properties":	{
+							"step":	1
+						}
+					}, {
+						"id":	7,
+						"type":	"graph/output",
+						"title":	"Graph Output",
+						"pos":	[700, 100],
+						"size":	[140, 30],
+						"flags":	{
+						},
+						"order":	8,
+						"mode":	0,
+						"inputs":	[{
+								"name":	"value",
+								"type":	"number",
+								"link":	4
+							}],
+						"properties":	{
+							"name":	"wave",
+							"type":	"number"
+						}
+					}, {
+						"id":	8,
+						"type":	"graph/output",
+						"title":	"Graph Output",
+						"pos":	[700, 240],
+						"size":	[140, 30],
+						"flags":	{
+						},
+						"order":	6,
+						"mode":	0,
+						"inputs":	[{
+								"name":	"value",
+								"type":	"number",
+								"link":	6
+							}],
+						"properties":	{
+							"name":	"ticks",
+							"type":	"number"
+						}
+					}, {
+						"id":	9,
+						"type":	"graph/output",
+						"title":	"Graph Output",
+						"pos":	[700, 320],
+						"size":	[140, 30],
+						"flags":	{
+						},
+						"order":	4,
+						"mode":	0,
+						"inputs":	[{
+								"name":	"value",
+								"type":	-1,
+								"link":	7
+							}],
+						"properties":	{
+							"name":	"on_tick",
+							"type":	"event"
+						}
+					}],
+				"links":	[[1, 1, 0, 4, 0, "number"], [2, 4, 0, 5, 0, "number"], [3, 2, 0, 5, 1, "number"], [4, 5, 0, 7, 0, "number"], [5, 3, 0, 6, 0, -1], [6, 6, 0, 8, 0, "number"], [7, 6, 1, 9, 0, -1]],
+				"groups":	[],
+				"config":	{
+				},
+				"version":	0.4
+			}
+		}, {
+			"id":	5,
+			"type":	"basic/watch",
+			"title":	"Watch",
+			"pos":	[600, 100],
+			"size":	[140, 30],
+			"flags":	{
+			},
+			"order":	5,
+			"mode":	0,
+			"inputs":	[{
+					"name":	"value",
+					"type":	0,
+					"link":	4
+				}],
+			"properties":	{
+			}
+		}, {
+			"id":	6,
+			"type":	"basic/watch",
+			"title":	"Watch",
+			"pos":	[600, 200],
+			"size":	[140, 30],
+			"flags":	{
+			},
+			"order":	7,
+			"mode":	0,
+			"inputs":	[{
+					"name":	"value",
+					"type":	0,
+					"link":	5
+				}],
+			"properties":	{
+			}
+		}, {
+			"id":	7,
+			"type":	"basic/console",
+			"title":	"Console",
+			"pos":	[600, 300],
+			"size":	[140, 30],
+			"flags":	{
+			},
+			"order":	3,
+			"mode":	1,
+			"inputs":	[{
+					"name":	"log",
+					"type":	-1,
+					"link":	6
+				}, {
+					"name":	"msg",
+					"type":	0,
+					"link":	null
+				}],
+			"properties":	{
+				"msg":	"tick"
+			}
+		}, {
+			"id":	8,
+			"type":	"graph/output",
+			"title":	"Graph Output",
+			"pos":	[850, 100],
+			"size":	[140, 30],
+			"flags":	{
+			},
+			"order":	6,
+			"mode":	0,
+			"inputs":	[{
+					"name":	"value",
+					"type":	0,
+					"link":	7
+				}],
+			"properties":	{
+				"name":	"wave",
+				"type":	"*"
+			}
+		}],
+	"links":	[[1, 1, 1, 4, 0, "number"], [2, 2, 0, 4, 1, "number"], [3, 3, 0, 4, 2, -1], [4, 4, 0, 5, 0, "number"], [5, 4, 1, 6, 0, "number"], [6, 4, 2, 7, 0, -1], [7, 4, 0, 8, 0, "number"]],
+	"groups":	[],
+	"config":	{
+	},
+	"version":	0.4
+}
